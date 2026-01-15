@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Light Control</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <link rel="manifest" href="manifest.json">
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #121212; color: white; text-align: center; padding: 20px; user-select: none; -webkit-tap-highlight-color: transparent; }
+        
+        /* SHARED STYLES */
+        .card { background: #1e1e1e; padding: 15px; border-radius: 15px; margin: 15px auto; max-width: 500px; text-align: left; }
+        h3 { margin-top: 0; font-size: 1.1em; border-bottom: 1px solid #333; padding-bottom: 10px; color: #ccc; }
+        h2 { border-bottom: 1px solid #444; padding-bottom: 10px; color: #ddd; margin-bottom: 20px; }
+        .hidden { display: none !important; }
+        #connectBtn { background-color: #007bff; color: white; padding: 20px; width: 100%; font-size: 20px; margin-top: 50px; border:none; border-radius:10px; cursor: pointer; }
+        
+        /* INPUTS */
+        input[type=range] { width: 100%; height: 10px; border-radius: 5px; background: #333; outline: none; margin: 10px 0; }
+        input[type=number] { background:#333; border:1px solid #444; color:white; padding:5px; border-radius:5px; width:60px; }
+        input[type=color] { width:100%; height:40px; border:none; margin-bottom:15px; background:none; }
+        select { width: 100%; padding: 10px; background: #333; color: white; border: none; border-radius: 8px; font-size: 14px; margin-bottom: 5px; }
+
+        /* BUTTONS & GRID */
+        .power-btn { width: 80px; height: 80px; border-radius: 50%; border: none; font-size: 30px; margin-bottom: 20px; cursor: pointer; box-shadow: 0 0 15px rgba(0,0,0,0.5); }
+        .power-on { background-color: #2ecc71; color: white; }
+        .power-off { background-color: #e74c3c; color: white; opacity: 0.5; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 500px; margin: 0 auto; }
+
+        .mode-btn { padding: 15px; font-size: 16px; border: none; border-radius: 12px; color: white; font-weight: bold; cursor: pointer; }
+        .btn-music { background: linear-gradient(135deg, #ff416c, #ff4b2b); }
+        .btn-movie { background: linear-gradient(135deg, #f7971e, #ffd200); color: black; } 
+        .btn-cyber { background: linear-gradient(135deg, #fc00ff, #00dbde); }
+        .btn-relax { background: linear-gradient(135deg, #2193b0, #6dd5ed); }
+        
+        .preset-row { display: flex; gap: 5px; margin-bottom: 10px; }
+        .preset-btn { flex: 1; padding: 10px; background: #333; border: 1px solid #444; color: #ccc; border-radius: 5px; cursor: pointer; }
+        .preset-btn.active { background: #007bff; color: white; border-color: #0056b3; font-weight: bold; }
+        
+        .mixer-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .mixer-label { width: 60px; font-weight: bold; color: #aaa; }
+        .input-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        label { flex: 1; font-size: 0.9em; }
+
+        /* BAR STYLES */
+        .btn-gravity { background: linear-gradient(135deg, #8E2DE2, #4A00E0); }
+        .btn-plasma { background: linear-gradient(135deg, #11998e, #38ef7d); }
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; background: #333; padding: 10px; border-radius: 10px; margin-bottom: 15px; }
+        
+        /* NIGHT LIGHT STYLES */
+        .timer-row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+        .action-btn { background: #2ecc71; color: white; border:none; padding: 10px 20px; font-size: 16px; flex: 1; border-radius:5px; }
+        .off-btn { background: #e74c3c; width: 100%; padding: 15px; margin-top: 20px; color: white; font-size: 18px; border:none; border-radius:10px; }
+    </style>
+</head>
+<body>
+
+    <button id="connectBtn" onclick="connectBLE()">🔌 Connect Device</button>
+    <div id="statusMsg" style="color: #777; margin-top: 10px;">Ready</div>
+
+    <div id="tv-ui" class="hidden">
+        <button id="powerBtn" class="power-btn power-off" onclick="toggleTvPower()">⏻</button>
+
+        <div class="grid">
+            <button class="mode-btn btn-music" onclick="send('mixer')">🎚️ MIXER</button>
+            <button class="mode-btn btn-movie" onclick="send('movie')">🍿 MOVIE</button>
+            <button class="mode-btn btn-cyber" onclick="send('cyber')">🤖 CYBER</button>
+            <button class="mode-btn btn-relax" onclick="send('relax1')">🌊 OCEAN</button>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3>🎚️ Music Mixer</h3>
+                <div style="font-size:0.8em;">
+                    <label>Save</label><input type="checkbox" id="saveMixToggle" onchange="toggleSaveMix()">
+                </div>
+            </div>
+            
+            <div class="preset-row" id="mixMemRow">
+                <button class="preset-btn" onclick="handleMixMem(1)">Mix 1</button>
+                <button class="preset-btn" onclick="handleMixMem(2)">Mix 2</button>
+                <button class="preset-btn" onclick="handleMixMem(3)">Mix 3</button>
+            </div>
+            <div id="mixerControls"></div>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>🎛️ Sensitivity</h3>
+                <button onclick="send('status')" style="background:#333; border:none; color:white; border-radius:5px; padding: 5px 10px;">↻ Sync</button>
+            </div>
+            <div class="preset-row">
+                <button id="btnLow" class="preset-btn" onclick="applyPreset('low')">Low Vol</button>
+                <button id="btnMid" class="preset-btn" onclick="applyPreset('mid')">Mid Vol</button>
+                <button id="btnHigh" class="preset-btn" onclick="applyPreset('high')">High Vol</button>
+                <button id="btnAuto" class="preset-btn active" onclick="applyPreset('auto')">✨ AUTO</button>
+            </div>
+            <div class="input-row">
+                <label>Bass</label> <input type="range" min="1000" max="50000" value="6000" id="bassSlider" oninput="syncInput('bass', this.value, false)">
+                <input type="number" id="bassInput" value="6000" onchange="syncInput('bass', this.value, true)">
+            </div>
+            <div class="input-row">
+                <label>Treble</label> <input type="range" min="5000" max="60000" value="20000" id="trebleSlider" oninput="syncInput('treble', this.value, false)">
+                <input type="number" id="trebleInput" value="20000" onchange="syncInput('treble', this.value, true)">
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                <h3 style="margin:0; border:none;">🍿 Movie Settings</h3>
+                <div style="display:flex; align-items:center; gap:5px; font-size:0.8em; background:#333; padding:5px 10px; border-radius:20px;">
+                    <label>Edit</label><input type="checkbox" id="saveToggle" onchange="toggleSaveMode()">
+                </div>
+            </div>
+            <div class="preset-row" id="memRow">
+                <button class="preset-btn" onclick="handleMem(1)">M1</button>
+                <button class="preset-btn" onclick="handleMem(2)">M2</button>
+                <button class="preset-btn" onclick="handleMem(3)">M3</button>
+            </div>
+            <input type="color" id="tvColorPicker" value="#ff0000" style="width:100%;">
+            <div class="input-row">
+                <label>Left</label> <input type="range" min="0" max="100" value="100" id="briLeft" oninput="sendCustom('left')">
+                <button onclick="sendCustom('left')" style="background:#444; border:none; color:white; padding:5px 10px;">SET</button>
+            </div>
+            <div class="input-row">
+                <label>Top</label> <input type="range" min="0" max="100" value="100" id="briTop" oninput="sendCustom('top')">
+                <button onclick="sendCustom('top')" style="background:#444; border:none; color:white; padding:5px 10px;">SET</button>
+            </div>
+            <div class="input-row">
+                <label>Right</label> <input type="range" min="0" max="100" value="100" id="briRight" oninput="sendCustom('right')">
+                <button onclick="sendCustom('right')" style="background:#444; border:none; color:white; padding:5px 10px;">SET</button>
+            </div>
+            <div class="input-row">
+                <label>Shelf</label> <input type="range" min="0" max="100" value="100" id="briShelf" oninput="sendCustom('shelf')">
+                <button onclick="sendCustom('shelf')" style="background:#444; border:none; color:white; padding:5px 10px;">SET</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="night-ui" class="hidden">
+        <h2>🌙 Night Light</h2>
+        <div class="card">
+            <h3>🎨 Color</h3>
+            <input type="color" id="nlColor" value="#ffaa00" oninput="sendNlColor()">
+        </div>
+        <div class="card">
+            <h3>🔆 Brightness</h3>
+            <input type="range" min="0" max="255" value="200" oninput="send('bri '+this.value)">
+        </div>
+        <div class="card">
+            <h3>⏳ Sleep Timer</h3>
+            <div class="timer-row">
+                <input type="number" id="timerInput" placeholder="Hrs" step="0.5">
+                <button class="action-btn" onclick="setTimer()">Set Timer</button>
+            </div>
+        </div>
+        <button class="off-btn" onclick="send('off')">TURN OFF</button>
+    </div>
+
+    <div id="bar-ui" class="hidden">
+        <h2>🔊 Music Bar</h2>
+        <div class="grid" style="grid-template-columns: 1fr; margin-bottom:20px; opacity:1; pointer-events:auto;">
+            <button class="mode-btn btn-gravity" onclick="send('mode1')">🚀 GRAVITY</button>
+            <button class="mode-btn btn-music" onclick="send('mode2')">↔️ CENTER VU</button>
+            <button class="mode-btn btn-plasma" onclick="send('mode3')">🌈 PLASMA</button>
+        </div>
+        <div class="card">
+            <div class="toggle-row">
+                <span>🤖 Auto Gain Control</span>
+                <input type="checkbox" id="agcToggle" checked onchange="toggleAgc()">
+            </div>
+            <h3>🎛️ Manual Sensitivity</h3>
+            <input type="range" id="sensSlider" min="0" max="100" value="50" oninput="sendSens(this.value)">
+        </div>
+    </div>
+
+    <script>
+        // --- ⚙️ JAVASCRIPT LOGIC ---
+        const PRESETS = { low: {bass:1500, treble:5000}, mid: {bass:6000, treble:20000}, high: {bass:20000, treble:45000} };
+        const serviceUUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+        const charTxUUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; 
+        const charRxUUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; 
+        let rxChar; let isWriting = false; let isTvPowerOn = false;
+
+        // GENERATE MIXER CONTROLS
+        const strips = ["Left", "Top", "Right", "Shelf"];
+        const effects = [
+            {val:0, name:"Off"}, 
+            {val:1, name:"Solid (Bass)"}, 
+            {val:2, name:"Solid (Treble)"},
+            {val:3, name:"Gravity"}, 
+            {val:4, name:"Center VU"}, 
+            {val:5, name:"Plasma"}, 
+            {val:6, name:"Rainbow"},
+            {val:7, name:"Static (Movie Color)"}
+        ];
+        
+        let html = "";
+        strips.forEach((s, i) => {
+            html += `<div class="mixer-row"><div class="mixer-label">${s}</div><select onchange="sendMix(${i}, this.value)">`;
+            effects.forEach(e => html += `<option value="${e.val}">${e.name}</option>`);
+            html += `</select></div>`;
+        });
+        const mixerDiv = document.getElementById('mixerControls');
+        if(mixerDiv) mixerDiv.innerHTML = html;
+
+        async function connectBLE() {
+            try {
+                const device = await navigator.bluetooth.requestDevice({ 
+                    filters: [
+                        { name: 'ESP32-TV-Light' }, 
+                        { name: 'ESP32-Night-Light' },
+                        { name: 'ESP32-Music-Bar' }
+                    ], 
+                    optionalServices: [serviceUUID] 
+                });
+
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(serviceUUID);
+                rxChar = await service.getCharacteristic(charRxUUID);
+                
+                // NOTIFICATIONS (TV Only)
+                if(device.name.includes("TV")) {
+                    const txChar = await service.getCharacteristic(charTxUUID);
+                    await txChar.startNotifications();
+                    txChar.addEventListener('characteristicvaluechanged', handleNotifications);
+                }
+                
+                const btn = document.getElementById('connectBtn');
+                if(btn) btn.classList.add('hidden');
+                document.getElementById('statusMsg').innerText = "Connected to: " + device.name;
+
+                // SAFE ROUTING
+                if (device.name.includes("TV")) {
+                    const tvUI = document.getElementById('tv-ui');
+                    if(tvUI) tvUI.classList.remove('hidden');
+                    isTvPowerOn = true; updateTvUI(); setTimeout(() => send("status"), 500);
+                } 
+                else if (device.name.includes("Night")) {
+                    const nlUI = document.getElementById('night-ui');
+                    if(nlUI) nlUI.classList.remove('hidden');
+                }
+                else if (device.name.includes("Bar")) {
+                    const barUI = document.getElementById('bar-ui');
+                    if(barUI) barUI.classList.remove('hidden');
+                }
+
+            } catch(e) { alert("Connection Error: " + e); }
+        }
+
+        async function send(cmd) {
+            if (!rxChar) return;
+            while(isWriting) await new Promise(r => setTimeout(r, 10));
+            isWriting = true;
+            try { await rxChar.writeValue(new TextEncoder().encode(cmd)); } catch(e) {}
+            isWriting = false;
+        }
+
+        function handleNotifications(event) {
+            let val = new TextDecoder().decode(event.target.value);
+            if (val.includes("B:") && val.includes("|T:")) {
+                let parts = val.split("|");
+                updateInputUI('bass', parts[0].split(":")[1]);
+                updateInputUI('treble', parts[1].split(":")[1]);
+            }
+        }
+
+        // TV FUNCTIONS
+        function toggleTvPower() { isTvPowerOn = !isTvPowerOn; updateTvUI(); send(isTvPowerOn ? "on" : "off"); }
+        function updateTvUI() {
+            const btn = document.getElementById('powerBtn');
+            const grid = document.querySelectorAll('.grid')[0];
+            if (isTvPowerOn) { btn.className="power-btn power-on"; if(grid) { grid.style.opacity="1"; grid.style.pointerEvents="auto"; } }
+            else { btn.className="power-btn power-off"; if(grid) { grid.style.opacity="0.4"; grid.style.pointerEvents="none"; } }
+        }
+        
+        async function applyPreset(type) {
+            document.querySelectorAll('#tv-ui .preset-btn').forEach(btn => btn.classList.remove('active'));
+            if (type === 'auto') { document.getElementById('btnAuto').classList.add('active'); await send("auto on"); } 
+            else {
+                if(type=='low') document.getElementById('btnLow').classList.add('active');
+                if(type=='mid') document.getElementById('btnMid').classList.add('active');
+                if(type=='high') document.getElementById('btnHigh').classList.add('active');
+                await send("auto off"); await new Promise(r => setTimeout(r, 50));
+                updateInputUI('bass', PRESETS[type].bass); await send('bass '+PRESETS[type].bass); await new Promise(r => setTimeout(r, 50));
+                updateInputUI('treble', PRESETS[type].treble); await send('treble '+PRESETS[type].treble);
+            }
+        }
+        function syncInput(type, val, updateBoth) { updateInputUI(type, val); send(type + ' ' + val); }
+        function updateInputUI(type, val) { 
+            const s = document.getElementById(type+'Slider'); if(s) s.value = val;
+            const i = document.getElementById(type+'Input'); if(i) i.value = val;
+        }
+
+        function sendMix(idx, mode) { send(`mix ${idx} ${mode}`); }
+        function toggleSaveMix() {
+            let s = document.getElementById('saveMixToggle').checked;
+            document.querySelectorAll('#mixMemRow .preset-btn').forEach(b => {
+                b.style.color = s ? "#ff416c" : "#ccc"; b.innerText = (s?"Save ":"") + b.innerText.replace(/Save /,'');
+            });
+        }
+        function handleMixMem(slot) {
+            if(document.getElementById('saveMixToggle').checked) { send("savemix "+slot); document.getElementById('saveMixToggle').checked=false; toggleSaveMix(); }
+            else { send("loadmix "+slot); }
+        }
+
+        function sendCustom(side) {
+            let hex = document.getElementById('tvColorPicker').value;
+            let bri = document.getElementById('bri' + side.charAt(0).toUpperCase() + side.slice(1)).value;
+            let r = parseInt(hex.substring(1,3), 16) * (bri/100);
+            let g = parseInt(hex.substring(3,5), 16) * (bri/100);
+            let b = parseInt(hex.substring(5,7), 16) * (bri/100);
+            send(`set ${side} ${Math.floor(r)} ${Math.floor(g)} ${Math.floor(b)}`);
+        }
+        
+        function toggleSaveMode() {
+            let isSaving = document.getElementById('saveToggle').checked;
+            document.querySelectorAll('#memRow .preset-btn').forEach(btn => {
+                btn.style.color = isSaving ? "#ff416c" : "#ccc";
+                btn.innerText = (isSaving ? "SAVE " : "") + "M" + btn.innerText.replace(/\D/g,'');
+            });
+        }
+        
+        // FIXED MEMORY LOGIC: USES 'loadmov' INSTEAD OF 'load'
+        async function handleMem(slot) {
+            if(document.getElementById('saveToggle').checked) {
+                if(confirm("Overwrite M" + slot + "?")) { await send("savemov " + slot); document.getElementById('saveToggle').checked = false; toggleSaveMode(); }
+            } else { await send("loadmov " + slot); }
+        }
+
+        // NIGHT LIGHT FUNCTIONS
+        function sendNlColor() {
+            let hex = document.getElementById('nlColor').value;
+            let r = parseInt(hex.substring(1,3), 16); let g = parseInt(hex.substring(3,5), 16); let b = parseInt(hex.substring(5,7), 16);
+            send(`set ${r} ${g} ${b}`);
+        }
+        function setTimer() {
+            let hrs = document.getElementById('timerInput').value;
+            if(hrs) { send("timer " + hrs); alert("Timer set for " + hrs + " hours."); }
+        }
+
+        // MUSIC BAR FUNCTIONS
+        function toggleAgc() {
+            let isOn = document.getElementById('agcToggle').checked;
+            send(isOn ? "auto on" : "auto off");
+            document.getElementById('sensSlider').style.opacity = isOn ? "0.5" : "1";
+        }
+        function sendSens(val) {
+            document.getElementById('agcToggle').checked = false; 
+            document.getElementById('sensSlider').style.opacity = "1";
+            send("sens " + val);
+        }
+
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+    </script>
+</body>
+</html>
