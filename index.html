@@ -51,6 +51,32 @@
         .timer-row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
         .action-btn { background: #2ecc71; color: white; border:none; padding: 10px 20px; font-size: 16px; flex: 1; border-radius:5px; }
         .off-btn { background: #e74c3c; width: 100%; padding: 15px; margin-top: 20px; color: white; font-size: 18px; border:none; border-radius:10px; }
+
+        /* KEYHOLDER LIGHT STYLES */
+        .helper-text { color: #999; font-size: 0.85em; line-height: 1.45; margin: -2px 0 14px; }
+        .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 14px; }
+        .section-heading h3 { border: none; padding: 0; margin: 0; }
+        .selection-count { background: #2a2a2a; color: #9ecbff; border: 1px solid #3c5875; border-radius: 999px; padding: 4px 9px; font-size: 0.75em; white-space: nowrap; }
+        .led-strip-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+        .led-pixel { --pixel-color: #fff; --pixel-glow: rgba(255,255,255,.45); aspect-ratio: 1; min-width: 0; border: 2px solid #444; border-radius: 50%; color: #fff; background: radial-gradient(circle at 36% 30%, #fff 0 4%, var(--pixel-color) 25%, #141414 74%); box-shadow: 0 0 12px var(--pixel-glow); cursor: pointer; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 3px #000; transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease; }
+        .led-pixel:active { transform: scale(.94); }
+        .led-pixel.selected { border-color: #40a0ff; box-shadow: 0 0 0 3px rgba(64,160,255,.28), 0 0 15px var(--pixel-glow); }
+        .button-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+        .small-btn { flex: 1; min-width: 90px; border: 1px solid #484848; background: #303030; color: #eee; border-radius: 8px; padding: 10px; cursor: pointer; }
+        .small-btn.primary { background: #087bea; border-color: #087bea; color: #fff; }
+        .small-btn.success { background: #238b4b; border-color: #238b4b; color: #fff; }
+        .small-btn.danger { background: #642d31; border-color: #8a3b42; color: #ffd9dc; }
+        .range-row { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 8px; margin: 12px 0; }
+        .range-row input[type=number] { width: 100%; box-sizing: border-box; padding: 9px; }
+        .control-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #ccc; font-size: .9em; margin-top: 12px; }
+        .control-value { color: #8fc7ff; font-variant-numeric: tabular-nums; }
+        .editor-divider { border: 0; border-top: 1px solid #333; margin: 16px 0; }
+        .kh-feedback { min-height: 1.3em; margin-top: 10px; color: #8fc7ff; font-size: .85em; text-align: center; }
+        @media (max-width: 380px) {
+            body { padding: 12px; }
+            .led-strip-grid { gap: 7px; }
+            .range-row { grid-template-columns: auto 1fr; }
+        }
     </style>
 </head>
 <body>
@@ -157,6 +183,99 @@
         <button class="off-btn" onclick="send('off')">TURN OFF</button>
     </div>
 
+    <div id="keyholder-ui" class="hidden">
+        <h2>🔑 Keyholder Light</h2>
+
+        <div class="card">
+            <h3>⚡ Power & Master Brightness</h3>
+            <div class="button-row">
+                <button class="small-btn success" onclick="setKeyholderPower(true)">TURN ON</button>
+                <button class="small-btn danger" onclick="setKeyholderPower(false)">TURN OFF</button>
+            </div>
+            <div class="control-label">
+                <span>Master brightness</span>
+                <span class="control-value" id="khMasterValue">100%</span>
+            </div>
+            <input type="range" id="khMasterBrightness" min="0" max="100" value="100"
+                   oninput="updateKeyholderMasterLabel(this.value)"
+                   onchange="sendKeyholderMasterBrightness(this.value)">
+            <p class="helper-text">Master brightness dims the complete strip without changing the brightness stored for each LED.</p>
+        </div>
+
+        <div class="card">
+            <div class="section-heading">
+                <h3>🎨 Individual LED Editor</h3>
+                <span class="selection-count" id="khSelectionCount">1 selected</span>
+            </div>
+            <p class="helper-text">Tap one or more LEDs, choose a color and brightness, then apply. LED numbers match their physical order from the ESP32 data input.</p>
+
+            <div id="khLedGrid" class="led-strip-grid" aria-label="20 addressable LEDs"></div>
+
+            <div class="button-row">
+                <button class="small-btn" onclick="selectAllKeyholderLeds()">Select all</button>
+                <button class="small-btn" onclick="clearKeyholderSelection()">Clear selection</button>
+            </div>
+
+            <div class="range-row">
+                <label for="khRangeStart">From</label>
+                <input type="number" id="khRangeStart" min="1" max="20" value="1">
+                <label for="khRangeEnd">To</label>
+                <input type="number" id="khRangeEnd" min="1" max="20" value="3">
+            </div>
+            <button class="small-btn" style="width:100%;" onclick="selectKeyholderRange()">Select this range</button>
+
+            <hr class="editor-divider">
+
+            <label for="khPixelColor" class="control-label"><span>Selected color</span></label>
+            <input type="color" id="khPixelColor" value="#ff0000">
+
+            <div class="control-label">
+                <label for="khPixelBrightness">Selected brightness</label>
+                <span class="control-value" id="khPixelBrightnessValue">100%</span>
+            </div>
+            <input type="range" id="khPixelBrightness" min="0" max="100" value="100"
+                   oninput="updateKeyholderPixelBrightnessLabel(this.value)">
+
+            <div class="button-row">
+                <button class="small-btn primary" onclick="applyKeyholderSelection()">Apply to selected</button>
+                <button class="small-btn danger" onclick="turnOffKeyholderSelection()">Selected LEDs off</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>🌈 Whole Strip</h3>
+            <p class="helper-text">Use this when every LED should start with the same color and individual brightness.</p>
+            <label for="khAllColor" class="control-label"><span>Color</span></label>
+            <input type="color" id="khAllColor" value="#ffffff">
+            <div class="control-label">
+                <label for="khAllBrightness">Individual brightness</label>
+                <span class="control-value" id="khAllBrightnessValue">100%</span>
+            </div>
+            <input type="range" id="khAllBrightness" min="0" max="100" value="100"
+                   oninput="updateKeyholderAllBrightnessLabel(this.value)">
+            <div class="button-row">
+                <button class="small-btn primary" onclick="applyKeyholderAll()">Apply to all 20</button>
+                <button class="small-btn" onclick="sendFullKeyholderLayout()">Send full layout</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>💾 Device Memory</h3>
+            <p class="helper-text">Changes are live immediately. Save after you finish if you want the same layout to return after power is disconnected.</p>
+            <button class="small-btn success" style="width:100%;" onclick="saveKeyholderLayout()">Save current layout on device</button>
+        </div>
+
+        <div class="card">
+            <h3>⏳ Sleep Timer</h3>
+            <div class="timer-row">
+                <input type="number" id="khTimerInput" min="0" max="168" placeholder="Hrs" step="0.5">
+                <button class="action-btn" onclick="setKeyholderTimer()">Set Timer</button>
+            </div>
+        </div>
+
+        <div id="khFeedback" class="kh-feedback">Editor ready</div>
+    </div>
+
     <div id="bar-ui" class="hidden">
         <h2>🔊 Music Bar</h2>
         <div class="grid" style="grid-template-columns: 1fr; margin-bottom:20px; opacity:1; pointer-events:auto;">
@@ -180,7 +299,12 @@
         const serviceUUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
         const charTxUUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; 
         const charRxUUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; 
-        let rxChar; let isWriting = false; let isTvPowerOn = false;
+        let rxChar; let connectedDevice; let isWriting = false; let isTvPowerOn = false;
+
+        const KEYHOLDER_LED_COUNT = 20;
+        const KEYHOLDER_STORAGE_KEY = 'keyholder-light-layout-v2';
+        let keyholderPixels = loadKeyholderLayout();
+        let selectedKeyholderLeds = new Set([0]);
 
         // GENERATE MIXER CONTROLS
         const strips = ["Left", "Top", "Right", "Shelf"];
@@ -206,21 +330,26 @@
 
         async function connectBLE() {
             try {
-                const device = await navigator.bluetooth.requestDevice({ 
+                if (!navigator.bluetooth) throw new Error('Web Bluetooth is not supported in this browser.');
+                const device = await navigator.bluetooth.requestDevice({
                     filters: [
-                        { name: 'ESP32-TV-Light' }, 
+                        { name: 'ESP32-TV-Light' },
                         { name: 'ESP32-Night-Light' },
+                        { name: 'Keyholder Light' },
                         { name: 'ESP32-Music-Bar' }
                     ], 
-                    optionalServices: [serviceUUID] 
+                    optionalServices: [serviceUUID]
                 });
+
+                connectedDevice = device;
+                device.addEventListener('gattserverdisconnected', handleBleDisconnect);
 
                 const server = await device.gatt.connect();
                 const service = await server.getPrimaryService(serviceUUID);
                 rxChar = await service.getCharacteristic(charRxUUID);
                 
-                // NOTIFICATIONS (TV Only)
-                if(device.name.includes("TV")) {
+                // TV uses notifications for status sync; Keyholder uses them for errors and timer expiry.
+                if(device.name.includes("TV") || device.name.includes("Keyholder")) {
                     const txChar = await service.getCharacteristic(charTxUUID);
                     await txChar.startNotifications();
                     txChar.addEventListener('characteristicvaluechanged', handleNotifications);
@@ -240,6 +369,11 @@
                     const nlUI = document.getElementById('night-ui');
                     if(nlUI) nlUI.classList.remove('hidden');
                 }
+                else if (device.name.includes("Keyholder")) {
+                    const keyholderUI = document.getElementById('keyholder-ui');
+                    if(keyholderUI) keyholderUI.classList.remove('hidden');
+                    setKeyholderFeedback('Connected. Tap LEDs to edit the strip.');
+                }
                 else if (device.name.includes("Bar")) {
                     const barUI = document.getElementById('bar-ui');
                     if(barUI) barUI.classList.remove('hidden');
@@ -249,11 +383,30 @@
         }
 
         async function send(cmd) {
-            if (!rxChar) return;
+            if (!rxChar) {
+                setKeyholderFeedback('Not connected. Connect Keyholder Light first.');
+                return false;
+            }
             while(isWriting) await new Promise(r => setTimeout(r, 10));
             isWriting = true;
-            try { await rxChar.writeValue(new TextEncoder().encode(cmd)); } catch(e) {}
-            isWriting = false;
+            try {
+                await rxChar.writeValue(new TextEncoder().encode(cmd));
+                return true;
+            } catch(e) {
+                document.getElementById('statusMsg').innerText = 'BLE write failed';
+                setKeyholderFeedback('BLE write failed. Reconnect and use “Send full layout”.');
+                return false;
+            } finally {
+                isWriting = false;
+            }
+        }
+
+        function handleBleDisconnect() {
+            rxChar = undefined;
+            connectedDevice = undefined;
+            document.querySelectorAll('#tv-ui, #night-ui, #keyholder-ui, #bar-ui').forEach(ui => ui.classList.add('hidden'));
+            document.getElementById('connectBtn').classList.remove('hidden');
+            document.getElementById('statusMsg').innerText = 'Disconnected';
         }
 
         function handleNotifications(event) {
@@ -263,6 +416,8 @@
                 updateInputUI('bass', parts[0].split(":")[1]);
                 updateInputUI('treble', parts[1].split(":")[1]);
             }
+            else if (val.startsWith('err')) setKeyholderFeedback('Device rejected a command: ' + val);
+            else if (val === 'timer expired') setKeyholderFeedback('Sleep timer finished; the keyholder light is off.');
         }
 
         // TV FUNCTIONS
@@ -339,6 +494,224 @@
             if(hrs) { send("timer " + hrs); alert("Timer set for " + hrs + " hours."); }
         }
 
+        // KEYHOLDER LIGHT FUNCTIONS
+        function defaultKeyholderPixels() {
+            return Array.from({length: KEYHOLDER_LED_COUNT}, () => ({hex: '#ffffff', brightness: 100}));
+        }
+
+        function loadKeyholderLayout() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(KEYHOLDER_STORAGE_KEY));
+                if (!Array.isArray(saved) || saved.length !== KEYHOLDER_LED_COUNT) return defaultKeyholderPixels();
+                return saved.map(pixel => ({
+                    hex: /^#[0-9a-f]{6}$/i.test(pixel.hex) ? pixel.hex.toLowerCase() : '#ffffff',
+                    brightness: Math.max(0, Math.min(100, Number(pixel.brightness) || 0))
+                }));
+            } catch (e) {
+                return defaultKeyholderPixels();
+            }
+        }
+
+        function storeKeyholderLayout() {
+            localStorage.setItem(KEYHOLDER_STORAGE_KEY, JSON.stringify(keyholderPixels));
+        }
+
+        function hexToRgb(hex) {
+            return {
+                r: parseInt(hex.slice(1, 3), 16),
+                g: parseInt(hex.slice(3, 5), 16),
+                b: parseInt(hex.slice(5, 7), 16)
+            };
+        }
+
+        function renderKeyholderGrid() {
+            const grid = document.getElementById('khLedGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            keyholderPixels.forEach((pixel, index) => {
+                const rgb = hexToRgb(pixel.hex);
+                const scale = pixel.brightness / 100;
+                const displayColor = `rgb(${Math.round(rgb.r * scale)}, ${Math.round(rgb.g * scale)}, ${Math.round(rgb.b * scale)})`;
+                const glow = pixel.brightness === 0
+                    ? 'transparent'
+                    : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${0.15 + (scale * 0.45)})`;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'led-pixel' + (selectedKeyholderLeds.has(index) ? ' selected' : '');
+                button.textContent = String(index + 1);
+                button.style.setProperty('--pixel-color', pixel.brightness === 0 ? '#151515' : displayColor);
+                button.style.setProperty('--pixel-glow', glow);
+                button.setAttribute('aria-pressed', selectedKeyholderLeds.has(index));
+                button.setAttribute('aria-label', `LED ${index + 1}, ${pixel.hex}, ${pixel.brightness}% brightness`);
+                button.title = `LED ${index + 1}: ${pixel.hex.toUpperCase()} at ${pixel.brightness}%`;
+                button.addEventListener('click', () => toggleKeyholderLed(index));
+                grid.appendChild(button);
+            });
+
+            updateKeyholderSelectionCount();
+        }
+
+        function toggleKeyholderLed(index) {
+            if (selectedKeyholderLeds.has(index)) selectedKeyholderLeds.delete(index);
+            else selectedKeyholderLeds.add(index);
+            syncKeyholderEditorFromSingleSelection();
+            renderKeyholderGrid();
+        }
+
+        function updateKeyholderSelectionCount() {
+            const count = selectedKeyholderLeds.size;
+            const label = document.getElementById('khSelectionCount');
+            if (label) label.textContent = `${count} selected`;
+        }
+
+        function syncKeyholderEditorFromSingleSelection() {
+            if (selectedKeyholderLeds.size !== 1) return;
+            const index = [...selectedKeyholderLeds][0];
+            const pixel = keyholderPixels[index];
+            document.getElementById('khPixelColor').value = pixel.hex;
+            document.getElementById('khPixelBrightness').value = pixel.brightness;
+            updateKeyholderPixelBrightnessLabel(pixel.brightness);
+        }
+
+        function selectAllKeyholderLeds() {
+            selectedKeyholderLeds = new Set(Array.from({length: KEYHOLDER_LED_COUNT}, (_, i) => i));
+            renderKeyholderGrid();
+        }
+
+        function clearKeyholderSelection() {
+            selectedKeyholderLeds.clear();
+            renderKeyholderGrid();
+        }
+
+        function selectKeyholderRange() {
+            let start = Number(document.getElementById('khRangeStart').value);
+            let end = Number(document.getElementById('khRangeEnd').value);
+            start = Math.max(1, Math.min(KEYHOLDER_LED_COUNT, start || 1));
+            end = Math.max(1, Math.min(KEYHOLDER_LED_COUNT, end || start));
+            if (start > end) [start, end] = [end, start];
+
+            selectedKeyholderLeds.clear();
+            for (let led = start; led <= end; led++) selectedKeyholderLeds.add(led - 1);
+            document.getElementById('khRangeStart').value = start;
+            document.getElementById('khRangeEnd').value = end;
+            syncKeyholderEditorFromSingleSelection();
+            renderKeyholderGrid();
+        }
+
+        function consecutiveKeyholderRanges(indices) {
+            const sorted = [...indices].sort((a, b) => a - b);
+            if (!sorted.length) return [];
+            const ranges = [];
+            let start = sorted[0];
+            let end = sorted[0];
+            for (let i = 1; i < sorted.length; i++) {
+                if (sorted[i] === end + 1) end = sorted[i];
+                else { ranges.push([start, end]); start = end = sorted[i]; }
+            }
+            ranges.push([start, end]);
+            return ranges;
+        }
+
+        async function applyKeyholderSelection() {
+            if (!selectedKeyholderLeds.size) {
+                setKeyholderFeedback('Select at least one LED first.');
+                return;
+            }
+            const hex = document.getElementById('khPixelColor').value.toLowerCase();
+            const brightness = Number(document.getElementById('khPixelBrightness').value);
+            selectedKeyholderLeds.forEach(index => { keyholderPixels[index] = {hex, brightness}; });
+            storeKeyholderLayout();
+            renderKeyholderGrid();
+
+            const compactHex = hex.slice(1).toUpperCase();
+            for (const [start, end] of consecutiveKeyholderRanges(selectedKeyholderLeds)) {
+                if (!await send(`rg ${start + 1} ${end + 1} ${compactHex} ${brightness}`)) return;
+            }
+            setKeyholderFeedback(`Applied ${hex.toUpperCase()} at ${brightness}% to ${selectedKeyholderLeds.size} LED(s).`);
+        }
+
+        async function turnOffKeyholderSelection() {
+            if (!selectedKeyholderLeds.size) {
+                setKeyholderFeedback('Select at least one LED first.');
+                return;
+            }
+            selectedKeyholderLeds.forEach(index => { keyholderPixels[index].brightness = 0; });
+            storeKeyholderLayout();
+            renderKeyholderGrid();
+            for (const [start, end] of consecutiveKeyholderRanges(selectedKeyholderLeds)) {
+                if (!await send(`br ${start + 1} ${end + 1} 0`)) return;
+            }
+            setKeyholderFeedback(`Turned off ${selectedKeyholderLeds.size} selected LED(s).`);
+        }
+
+        async function applyKeyholderAll() {
+            const hex = document.getElementById('khAllColor').value.toLowerCase();
+            const brightness = Number(document.getElementById('khAllBrightness').value);
+            keyholderPixels = keyholderPixels.map(() => ({hex, brightness}));
+            storeKeyholderLayout();
+            renderKeyholderGrid();
+            if (!await send(`all ${hex.slice(1).toUpperCase()} ${brightness}`)) return;
+            setKeyholderFeedback(`Applied ${hex.toUpperCase()} at ${brightness}% to all ${KEYHOLDER_LED_COUNT} LEDs.`);
+        }
+
+        async function sendFullKeyholderLayout() {
+            let start = 0;
+            while (start < KEYHOLDER_LED_COUNT) {
+                let end = start;
+                const pixel = keyholderPixels[start];
+                while (end + 1 < KEYHOLDER_LED_COUNT &&
+                       keyholderPixels[end + 1].hex === pixel.hex &&
+                       keyholderPixels[end + 1].brightness === pixel.brightness) end++;
+                if (!await send(`rg ${start + 1} ${end + 1} ${pixel.hex.slice(1).toUpperCase()} ${pixel.brightness}`)) return;
+                start = end + 1;
+            }
+            setKeyholderFeedback(`Full ${KEYHOLDER_LED_COUNT}-LED layout sent to the keyholder.`);
+        }
+
+        function updateKeyholderMasterLabel(value) {
+            document.getElementById('khMasterValue').textContent = `${value}%`;
+        }
+
+        function updateKeyholderPixelBrightnessLabel(value) {
+            document.getElementById('khPixelBrightnessValue').textContent = `${value}%`;
+        }
+
+        function updateKeyholderAllBrightnessLabel(value) {
+            document.getElementById('khAllBrightnessValue').textContent = `${value}%`;
+        }
+
+        async function sendKeyholderMasterBrightness(percent) {
+            const fastLedBrightness = Math.round(Number(percent) * 2.55);
+            if (!await send(`bri ${fastLedBrightness}`)) return;
+            setKeyholderFeedback(`Master brightness set to ${percent}%.`);
+        }
+
+        async function setKeyholderPower(isOn) {
+            if (!await send(isOn ? 'on' : 'off')) return;
+            setKeyholderFeedback(isOn ? 'Keyholder light turned on.' : 'Keyholder light turned off.');
+        }
+
+        async function saveKeyholderLayout() {
+            if (!await send('save')) return;
+            setKeyholderFeedback('Layout saved in the ESP32.');
+        }
+
+        async function setKeyholderTimer() {
+            const hours = Number(document.getElementById('khTimerInput').value);
+            if (!Number.isFinite(hours) || hours < 0 || hours > 168) {
+                setKeyholderFeedback('Enter a timer from 0 to 168 hours. Use 0 to cancel.');
+                return;
+            }
+            if (!await send(`timer ${hours}`)) return;
+            setKeyholderFeedback(hours === 0 ? 'Sleep timer cancelled.' : `Sleep timer set for ${hours} hour(s).`);
+        }
+
+        function setKeyholderFeedback(message) {
+            const feedback = document.getElementById('khFeedback');
+            if (feedback) feedback.textContent = message;
+        }
+
         // MUSIC BAR FUNCTIONS
         function toggleAgc() {
             let isOn = document.getElementById('agcToggle').checked;
@@ -351,6 +724,8 @@
             send("sens " + val);
         }
 
+        syncKeyholderEditorFromSingleSelection();
+        renderKeyholderGrid();
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     </script>
 </body>
